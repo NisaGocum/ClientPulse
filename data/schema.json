@@ -1,0 +1,216 @@
+{
+  "dataset": {
+    "name": "Synthetic B2B SaaS Churn & Revenue",
+    "variant": "extended",
+    "tables": [
+      {
+        "name": "users",
+        "primary_key": [
+          "user_id"
+        ],
+        "description": "One row per customer/account with last-known state + churn summary.",
+        "columns": [
+          {
+            "name": "user_id",
+            "dtype": "string",
+            "description": "Stable customer/account identifier (one row per customer)."
+          },
+          {
+            "name": "signup_date",
+            "dtype": "date",
+            "description": "Customer signup date."
+          },
+          {
+            "name": "country",
+            "dtype": "category",
+            "description": "Country (ISO-like short code)."
+          },
+          {
+            "name": "company_size",
+            "dtype": "int",
+            "description": "Company size proxy (employees)."
+          },
+          {
+            "name": "plan_type",
+            "dtype": "category",
+            "description": "Plan at the end of the observation window (or at churn)."
+          },
+          {
+            "name": "monthly_price",
+            "dtype": "float",
+            "description": "Monthly price at the end of the observation window (USD)."
+          },
+          {
+            "name": "sessions_per_month",
+            "dtype": "int",
+            "description": "Sessions in the last observed active month."
+          },
+          {
+            "name": "feature_usage_score",
+            "dtype": "float",
+            "description": "Usage score in the last observed active month (0..100)."
+          },
+          {
+            "name": "support_tickets",
+            "dtype": "int",
+            "description": "Support tickets in the last observed active month."
+          },
+          {
+            "name": "payment_failures",
+            "dtype": "int",
+            "description": "Payment failures in the last observed active month."
+          },
+          {
+            "name": "last_active_date",
+            "dtype": "date",
+            "description": "Last observed active month-end date."
+          },
+          {
+            "name": "churned",
+            "dtype": "int",
+            "description": "1 if customer churned during the observation window, else 0."
+          },
+          {
+            "name": "churn_date",
+            "dtype": "date",
+            "description": "Churn month-end date if churned=1, else null."
+          },
+          {
+            "name": "tenure_months",
+            "dtype": "int",
+            "description": "Number of active months observed (>=1)."
+          },
+          {
+            "name": "total_revenue",
+            "dtype": "float",
+            "description": "Total recognized revenue observed (sum of monthly MRR)."
+          },
+          {
+            "name": "ltv_12m",
+            "dtype": "float",
+            "description": "Revenue in first 12 months since signup (or less if churn earlier)."
+          },
+          {
+            "name": "industry",
+            "dtype": "category",
+            "description": "Industry vertical."
+          },
+          {
+            "name": "acquisition_channel",
+            "dtype": "category",
+            "description": "Acquisition channel (organic/paid/partner/etc)."
+          },
+          {
+            "name": "billing_period",
+            "dtype": "category",
+            "description": "Billing cadence (monthly/annual)."
+          },
+          {
+            "name": "seats_purchased",
+            "dtype": "int",
+            "description": "Seats purchased (proxy for contract size)."
+          },
+          {
+            "name": "discount_pct",
+            "dtype": "float",
+            "description": "Discount percentage applied (0..60)."
+          },
+          {
+            "name": "payment_method",
+            "dtype": "category",
+            "description": "Payment method (card/invoice)."
+          }
+        ]
+      },
+      {
+        "name": "user_monthly",
+        "primary_key": [
+          "user_id",
+          "month"
+        ],
+        "description": "Monthly customer activity and revenue time series.",
+        "columns": [
+          {
+            "name": "user_id",
+            "dtype": "string",
+            "description": "Customer/account identifier (FK to users.user_id)."
+          },
+          {
+            "name": "month",
+            "dtype": "date",
+            "description": "Month start date (MS)."
+          },
+          {
+            "name": "tenure_month",
+            "dtype": "int",
+            "description": "0-based months since signup."
+          },
+          {
+            "name": "plan_type",
+            "dtype": "category",
+            "description": "Plan during this month."
+          },
+          {
+            "name": "monthly_price",
+            "dtype": "float",
+            "description": "Price during this month (USD)."
+          },
+          {
+            "name": "mrr",
+            "dtype": "float",
+            "description": "Monthly recurring revenue for this month (USD)."
+          },
+          {
+            "name": "sessions",
+            "dtype": "int",
+            "description": "Number of sessions in the month."
+          },
+          {
+            "name": "feature_usage_score",
+            "dtype": "float",
+            "description": "Usage score (0..100)."
+          },
+          {
+            "name": "support_tickets",
+            "dtype": "int",
+            "description": "Support tickets count."
+          },
+          {
+            "name": "payment_failures",
+            "dtype": "int",
+            "description": "Payment failures count."
+          },
+          {
+            "name": "churned",
+            "dtype": "int",
+            "description": "1 if churn happened at end of this month, else 0."
+          },
+          {
+            "name": "churned_next_month",
+            "dtype": "int",
+            "description": "Label (no leakage): 1 if churn happens next month, else 0."
+          },
+          {
+            "name": "nps_score",
+            "dtype": "int",
+            "description": "Satisfaction score (0..10)."
+          },
+          {
+            "name": "product_incident",
+            "dtype": "int",
+            "description": "1 if an incident impacted this customer this month."
+          },
+          {
+            "name": "active_seats",
+            "dtype": "int",
+            "description": "Estimated active seats in this month."
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "Join users to user_monthly on user_id.",
+      "For churn modeling, prefer user_monthly features at month t with label churned_next_month."
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "data_origin": "100% synthetic",
+  "real_data_used": false,
+  "gdpr_risk": "none",
+  "generation_config": {
+    "n_users": 5000,
+    "months": 24,
+    "variant": "extended",
+    "seed": 11,
+    "end_month": "2025-12-01",
+    "min_signup_observed_months": 12
+  },
+  "stats": {
+    "n_users": 5000,
+    "months": 24,
+    "n_user_monthly_rows": 79817,
+    "churn_rate_users": 0.2262,
+    "arpa_monthly_mean": 249.13914489746094
+  },
+  "paths": {
+    "users": "users.parquet",
+    "user_monthly": "user_monthly.parquet"
+  },
+  "validation": {
+    "ok": true,
+    "n_errors": 0,
+    "errors": []
+  }
+}
