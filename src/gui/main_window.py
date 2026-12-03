@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QFrame
 )
 
+from ml.risk_dashboard import RiskDashboard
+
 from PySide6.QtCore import Qt
 from database.sqlite_database_manager import SQLiteDatabaseManager
 from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
@@ -53,6 +55,11 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(title)
         main_layout.addWidget(subtitle)
+
+        #risk panosunu acan buton
+        self.risk_button = QPushButton("Risk Dashboard")
+        self.risk_button.clicked.connect(self.open_risk_dashboard)
+        main_layout.addWidget(self.risk_button)
 
         # Istatistik kartlari
         stats_layout = QHBoxLayout()
@@ -282,3 +289,8 @@ class MainWindow(QMainWindow):
 
     def close_customer_profile(self):
         self.profile_frame.hide()
+
+        # Risk panosunu ayri pencerede acma
+    def open_risk_dashboard(self):
+        dashboard = RiskDashboard(self)
+        dashboard.exec()
