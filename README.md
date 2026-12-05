@@ -1,271 +1,162 @@
 # ClientPulse
 ### SaaS Müşteri Kaybı Tahmin ve Karar Destek Sistemi
 
-ClientPulse, SaaS şirketlerinin müşteri davranışlarını analiz ederek müşteri kaybı (Churn) riskini tahmin etmeyi ve müşteri yönetimi süreçlerini desteklemeyi amaçlayan bir karar destek sistemidir.
+```markdown
+# ClientPulse — SaaS Müşteri Kaybı (Churn) Tahmin ve Karar Destek Sistemi
 
-Proje, BM201 dersi kapsamında 4 kişilik bir ekip tarafından geliştirilmektedir.
+**ClientPulse**, SaaS (Hizmet Olarak Yazılım) şirketlerinin müşteri davranışlarını analiz ederek müşteri kaybı (*churn*) riskini erken aşamada tahmin etmeyi, riskin arkasındaki temel nedenleri açıklamayı ve proaktif elde tutma süreçlerini desteklemeyi amaçlayan masaüstü tabanlı bir karar destek sistemidir.
 
-## 1. Projenin Amacı
+Gazi Üniversitesi Bilgisayar Mühendisliği **BM201 İleri Programlama** dersi kapsamında geliştirilen bu proje; veri mühendisliği, makine öğrenmesi, yazılım tasarım desenleri (*Design Patterns*) ve masaüstü arayüz mimarisini uçtan uca bir araya getirir.
 
-Sistemin temel amaçları:
+---
 
-- Müşteri verilerini toplamak ve düzenlemek.
-- Müşteri bilgilerini doğrulamak ve yönetmek.
-- Makine öğrenmesi ile müşteri kaybı riskini tahmin etmek.
-- Tahmin sonuçlarını açıklamak.
-- Müşteri kaybını azaltmaya yönelik öneriler sunmak.
-- Kullanıcıya anlaşılır bir yönetim arayüzü sağlamak.
+## Temel Özellikler
 
-## 2. Kullanılan Teknolojiler
+* **Veri Alma ve Doğrulama:** Parquet formatındaki ham müşteri ve aylık kullanım verilerini doğrular, tutarlılık kontrollerinden geçirir ve yerel SQLite veritabanına aktarır.
+* **Makine Öğrenmesi Tabanlı Risk Tahmini:** Müşteri kullanım sıklığı, özellik benimseme skoru, destek talepleri, ödeme sorunları ve memnuniyet (NPS) gibi metrikleri analiz ederek her müşteri için ayrılma risk skoru üretir.
+* **Açıklanabilir Yapay Zekâ (Explainable Risk):** Yalnızca risk skoru vermekle kalmaz; riski artıran en önemli 3 etkeni, katkı ağırlıklarını ve standartlaştırılmış neden kodlarını (`LOW_USAGE`, `PAYMENT_ISSUE`, `HIGH_SUPPORT_TICKETS`, `LOW_FEATURE_ADOPTION`, `LOW_SATISFACTION`) sunar.
+* **Tasarım Desenleri Odaklı Mimari:**
+  * **Builder Pattern (`CustomerProfileBuilder`):** Karmaşık müşteri nesnelerinin adım adım ve doğrulamalı oluşturulması.
+  * **Singleton Pattern (`RiskPredictionService`):** Tüm uygulama genelinde tek merkezden tutarlı model çıkarımı ve önbellekleme.
+  * **Decorator Pattern (`RiskProfileDecorator`):** Mevcut `CustomerProfile` nesnelerini bozmadan dinamik olarak risk skoru, düzeyi, etiketler ve aksiyon kodlarıyla zenginleştirme.
+* **Masaüstü Yönetim Arayüzü (PySide6):**
+  * Toplam, aktif ve ayrılan müşteri istatistik kartları.
+  * Müşteri tablosu üzerinden tek tıkla profil ve renk kodlu risk analizi inceleme paneli.
+  * Tüm aktif müşterilerin risk dağılımını ve detaylarını gösteren **Risk Dashboard** ekranı.
+
+---
+
+## Kullanılan Teknolojiler
 
 | Teknoloji | Kullanım Amacı |
-|---|---|
-| Python | Ana programlama dili |
-| Pandas | Veri işleme |
-| NumPy | Sayısal işlemler |
-| PyArrow | Parquet dosyalarını okuma |
-| PySide6 | Masaüstü kullanıcı arayüzü |
-| SQLite | Müşteri verilerinin saklanması |
-| Git & GitHub | Sürüm kontrolü ve ekip çalışması |
+| :--- | :--- |
+| **Python 3.12** | Ana geliştirme dili |
+| **Pandas & NumPy** | Veri işleme, öznitelik mühendisliği ve sayısal analiz |
+| **PyArrow** | Parquet veri dosyalarının okunması |
+| **Scikit-learn / Joblib** | Müşteri kaybı tahmin modelinin eğitimi ve çıkarımı |
+| **PySide6 (Qt)** | Masaüstü grafiksel kullanıcı arayüzü (GUI) |
+| **SQLite (`sqlite3`)** | Müşteri kayıtlarının kalıcı olarak saklanması ve sorgulanması |
+| **Git & GitHub** | Sürüm kontrolü ve ekip içi dal (branch) yönetimi |
 
-## 3. Veri Seti
+---
 
-Projede Hugging Face üzerinden alınan sentetik SaaS müşteri veri seti kullanılmaktadır.
+## Veri Seti
 
-**Veri seti:** `arti199919/synthetic-saas-churn-sample`
+Sistem, Hugging Face üzerinde yer alan sentetik SaaS müşteri veri setini (`arti199919/synthetic-saas-churn-sample`) temel alır:
 
-[Hugging Face Veri Seti](https://huggingface.co/datasets/arti199919/synthetic-saas-churn-sample)
+* **`data/users.parquet`:** 5.000 müşteriye ait demografik, abonelik, plan, gelir ve genel durum bilgileri.
+* **`data/user_monthly.parquet`:** Aynı müşterilere ait 79.817 satırlık aylık oturum, özellik kullanımı, destek talebi ve ödeme geçmişi kayıtları.
+* **`data/schema.json` & `data/meta.json`:** Veri şeması ve sütun açıklamaları.
 
-Veri setindeki dosyalar:
+*(Not: Veri seti tamamen sentetiktir ve `user_id` anahtarı üzerinden ilişkilendirilir.)*
 
-| Dosya | Açıklama |
-|---|---|
-| `users.parquet` | Müşterilere ait temel bilgiler |
-| `user_monthly.parquet` | Aylık müşteri aktivite ve gelir bilgileri |
-| `schema.json` | Veri sütunları ve açıklamaları |
-| `meta.json` | Veri seti hakkındaki meta bilgiler |
+---
 
-Veri setinin temel büyüklükleri:
-
-- 5.000 müşteri kaydı
-- 79.817 aylık müşteri kaydı
-- Müşteri ve aylık kayıtlar `user_id` üzerinden ilişkilendirilir.
-
-**Not:** Veri seti tamamen sentetiktir.
-
-## 4. Proje Yapısı
+## Proje Mimarisi
 
 ```text
 ClientPulse/
-│
 ├── data/
 │   ├── users.parquet
 │   ├── user_monthly.parquet
 │   ├── schema.json
 │   └── meta.json
-│
+├── models/
+│   └── ...                             # Eğitilmiş ML model dosyaları ve metrikleri
 ├── src/
 │   ├── builders/
-│   │   └── customer_profile_builder.py
-│   │
+│   │   └── customer_profile_builder.py # Builder Pattern ile profil oluşturma
 │   ├── database/
-│   │   └── sqlite_database_manager.py
-│   │
+│   │   └── sqlite_database_manager.py  # SQLite CRUD ve istatistik işlemleri
+│   ├── decorators/
+│   │   └── risk_profile_decorator.py   # Decorator Pattern ile risk zenginleştirme
 │   ├── gui/
-│   │   └── main_window.py
-│   │
+│   │   └── main_window.py              # Ana masaüstü yönetim arayüzü
+│   ├── ml/
+│   │   └── risk_dashboard.py           # Toplu risk analizi ve tahmin ekranı
 │   ├── models/
-│   │   ├── customer_profile.py
-│   │   └── monthly_customer_data.py
-│   │
+│   │   ├── customer_profile.py         # Müşteri profil veri modeli (22 alan)
+│   │   └── monthly_customer_data.py    # Aylık aktivite veri modeli (15 alan)
+│   ├── services/
+│   │   └── risk_prediction_service.py  # Singleton tahmin ve açıklama servisi
 │   ├── validation/
-│   │   └── data_validator.py
-│   │
-│   ├── data_loader.py
-│   └── main.py
-│
+│   │   └── data_validator.py           # Veri tutarlılık ve sınır kontrolleri
+│   ├── data_loader.py                  # Parquet veri yükleyici
+│   └── main.py                         # Uygulama giriş noktası
 ├── tests/
 │   ├── test_customer_profile_builder.py
 │   ├── test_data_validator.py
 │   ├── test_database.py
+│   ├── test_risk_prediction.py
 │   └── test_statistics.py
-│
 ├── .gitignore
 └── README.md
+
 ```
-
-## 5. Şu Ana Kadar Tamamlanan Çalışmalar
-
-### Veri Alma ve Doğrulama
-
-- Parquet dosyalarının Pandas ile okunması sağlandı.
-- Veri sütunları ve veri tipleri incelendi.
-- Eksik değer ve tekrar eden kayıt kontrolleri geliştirildi.
-- Sayısal alanlar için minimum ve maksimum değer kontrolleri oluşturuldu.
-- İkili (binary) alanlar için 0-1 doğrulaması eklendi.
-- `churned` ve `churn_date` tutarlılık kontrolü geliştirildi.
-- Müşteri tabloları arasındaki `user_id` ilişkisi kontrol edildi.
-
-### Veri Modelleri
-
-`CustomerProfile`:
-- Müşterinin kimlik, şirket, abonelik, gelir, kullanım ve churn bilgilerini temsil eder.
-- Toplam 22 alan içerir.
-
-`MonthlyCustomerData`:
-- Müşterinin aylık aktivite ve gelir bilgilerini temsil eder.
-- Toplam 15 alan içerir.
-
-### Builder Pattern
-
-- `CustomerProfileBuilder` sınıfı oluşturuldu.
-- Zincirleme metot çağrıları ile müşteri nesnelerinin oluşturulması sağlandı.
-- Zorunlu alan kontrolleri eklendi.
-
-### SQLite Veritabanı
-
-`SQLiteDatabaseManager` sınıfı geliştirildi.
-
-Tamamlanan işlemler:
-- Veritabanı bağlantısı ve bağlantının kapatılması
-- Tablo oluşturma
-- Tekil müşteri ekleme
-- Toplu müşteri ekleme
-- Müşteri listeleme
-- Müşteri güncelleme
-- Müşteri silme
-- Müşteri istatistiklerini sorgulama
-
-Mevcut veritabanı istatistikleri:
-
-| İstatistik | Değer |
-|---|---:|
-| Toplam müşteri | 5000 |
-| Aktif müşteri | 3869 |
-| Ayrılan müşteri | 1131 |
-
-### PySide6 Kullanıcı Arayüzü
-
-Mevcut masaüstü arayüzünde:
-
-- Toplam müşteri sayısı gösterilir.
-- Aktif müşteri sayısı gösterilir.
-- Ayrılan müşteri sayısı gösterilir.
-- SQLite üzerinden müşteri listesi yüklenir.
-- Müşteri seçildiğinde profil özeti görüntülenir.
-- Profil özeti kapatılıp tekrar açılabilir.
-- Uygulama kapatıldığında SQLite bağlantısı düzgün şekilde sonlandırılır.
-
-## 6. Kurulum ve Çalıştırma
-
-### Gereksinimler
-
-- Python 3.12
-- Git
-- VS Code (önerilir)
-
-### 1. Projeyi bilgisayara indirme
-
-```bash
-git clone https://github.com/veratardan/ClientPulse.git
-```
-
-Proje klasörüne girin:
-
-```bash
-cd ClientPulse
-```
-
-### 2. Sanal ortam oluşturma
-
-Windows PowerShell:
-
-```powershell
-py -3.12 -m venv .venv
-```
-
-Sanal ortamı etkinleştirin:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-### 3. Gerekli kütüphaneleri yükleme
-
-```bash
-pip install pandas numpy pyarrow PySide6
-```
-
-**Not:** SQLite ve ABC Python standart kütüphaneleridir; ayrıca yüklenmeleri gerekmez.
-
-### 4. Uygulamayı çalıştırma
-
-Proje ana klasöründeyken:
-
-```bash
-python src/main.py
-```
-
-## 7. Testler
-
-Projede veri doğrulama, Builder Pattern, SQLite ve istatistik işlemleri için test dosyaları bulunmaktadır.
-
-Testleri çalıştırmak için:
-
-```bash
-python tests/test_data_validator.py
-python tests/test_statistics.py
-python tests/test_database.py
-python tests/test_customer_profile_builder.py
-```
-
-Veri yükleme kontrolü:
-
-```powershell
-python -c "import sys; sys.path.append('src'); from data_loader import load_customer_profiles, load_monthly_data; customers=load_customer_profiles('data/users.parquet'); monthly=load_monthly_data('data/user_monthly.parquet'); print('Musteriler:', len(customers)); print('Aylik kayitlar:', len(monthly))"
-```
-
-Beklenen sonuç:
-
-- Müşteriler: 5000
-- Aylık kayıtlar: 79817
-
-## 8. Ekip Çalışması ve Geliştirme Alanları
-
-Proje dört kişilik bir ekip tarafından geliştirilmektedir.
-
-Her ekip üyesi kendi sorumluluk alanındaki modülleri geliştirmekte, tamamlanan modüller daha sonra birleştirilmektedir.
-
-**Kişi 1 – Veri Altyapısı ve Kullanıcı Arayüzü**
-- Veri alma ve doğrulama
-- CustomerProfile
-- Builder Pattern
-- SQLite veri işlemleri
-- PySide6 müşteri listesi ve profil özeti
-
-**Kişi 2 – Makine Öğrenmesi**
-- Model eğitimi
-- Model değerlendirme
-- Performans ölçümleri
-
-**Kişi 3 – Tahmin ve Açıklama**
-- Model tahminlerinin uygulanması
-- Tahmin sonuçlarının açıklanması
-- Decorator Pattern
-
-**Kişi 4 – Öneri ve Bildirim Sistemi**
-- Müşteriye yönelik öneriler
-- Strategy Pattern
-- Observer Pattern
-- Bildirim mekanizması
-
-## 9. Geliştirme Durumu
-
-Kişi 1'in veri altyapısı, müşteri modelleri, Builder Pattern, SQLite işlemleri ve temel PySide6 müşteri yönetim ekranları tamamlanmıştır.
-
-Projenin diğer modülleri ve ekip entegrasyonu geliştirme aşamasındadır.
 
 ---
+
+## Kurulum ve Çalıştırma
+
+### 1. Projeyi Klonlayın ve Sanal Ortam Oluşturun
+
+```powershell
+git clone [https://github.com/veratardan/ClientPulse.git](https://github.com/veratardan/ClientPulse.git)
+cd ClientPulse
+
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+
+```
+
+### 2. Gerekli Bağımlılıkları Yükleyin
+
+```powershell
+pip install pandas numpy pyarrow PySide6 scikit-learn joblib
+
+```
+
+### 3. Yerel SQLite Veritabanını Hazırlayın (İlk Kurulumda Tek Seferlik)
+
+Ham Parquet verilerini yerel `clientpulse.db` veritabanına aktarmak için şu komutu çalıştırın:
+
+```powershell
+python -c "import sys; sys.path.append('src'); from data_loader import load_customer_profiles; from database.sqlite_database_manager import SQLiteDatabaseManager; db = SQLiteDatabaseManager(); db.connect(); db.create_tables(); customers = load_customer_profiles('data/users.parquet'); db.insert_customers(customers); db.disconnect(); print('5000 musteri veritabanina yuklendi!')"
+
+```
+
+### 4. Uygulamayı Başlatın
+
+```powershell
+$env:PYTHONPATH="src"; python src/main.py
+
+```
+
+---
+
+## Testlerin Çalıştırılması
+
+Sistemdeki veri doğrulama, veritabanı işlemleri, tasarım desenleri ve risk tahmin tutarlılığını doğrulamak için birim testlerini çalıştırabilirsiniz:
+
+```powershell
+python tests/test_data_validator.py
+python tests/test_customer_profile_builder.py
+python tests/test_database.py
+python tests/test_statistics.py
+python tests/test_risk_prediction.py
+
+```
+
+---
+
+## Geliştirme Ekibi ve Modül Dağılımı
+
+* **Veri Altyapısı ve Ana Arayüz:** Parquet veri yükleme, doğrulama kuralları, `CustomerProfileBuilder`, SQLite veritabanı yönetimi ve PySide6 ana pencere altyapısı.
+* **Makine Öğrenmesi Modelleme:** Churn tahmin modelinin eğitimi, değerlendirilmesi ve ilk `RiskDashboard` bileşeni.
+* **Tahmin Servisi, Açıklanabilirlik ve Decorator:** `RiskPredictionService` (Singleton), öznitelik bazlı risk nedenleri, `RiskProfileDecorator`, ana ekran risk analizi kartı ve birim testleri.
+* **Öneri ve Bildirim Sistemi:** Risk neden kodlarına (`reason_codes`) dayalı müşteri elde tutma aksiyonları ve bildirim mekanizması (*Strategy* & *Observer* desenleri).
+
+```
 
 **Ders:** BM201  
 **Proje:** ClientPulse  
