@@ -1,3 +1,4 @@
+from datetime import date
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -7,11 +8,16 @@ from PySide6.QtWidgets import (
     QFrame
 )
 
+from ml.risk_dashboard import RiskDashboard
+
 from PySide6.QtCore import Qt
 from database.sqlite_database_manager import SQLiteDatabaseManager
 from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
 from PySide6.QtWidgets import QPushButton
 
+from models.customer_profile import CustomerProfile
+from services.risk_prediction_service import RiskPredictionService
+from decorators.risk_profile_decorator import RiskProfileDecorator
 
 class MainWindow(QMainWindow):
 
@@ -23,6 +29,7 @@ class MainWindow(QMainWindow):
 
         self.db = SQLiteDatabaseManager()
         self.db.connect()
+        self.prediction_service = RiskPredictionService() #Tahmin servisi başlatıldı
 
         self.init_ui()
         self.load_statistics()
@@ -53,6 +60,11 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(title)
         main_layout.addWidget(subtitle)
+
+        #risk panosunu acan buton
+        self.risk_button = QPushButton("Risk Dashboard")
+        self.risk_button.clicked.connect(self.open_risk_dashboard)
+        main_layout.addWidget(self.risk_button)
 
         # Istatistik kartlari
         stats_layout = QHBoxLayout()
@@ -155,9 +167,24 @@ class MainWindow(QMainWindow):
             color: #475569;
             border: none;
         """)
+         #Risk analizi ve açıklama ayrıntısı etiketi oluşturuldu.
+        self.risk_info = QLabel(
+            "Select a customer to view risk analysis."
+        )
+        self.risk_info.setWordWrap(True)
+        self.risk_info.setStyleSheet("""
+            font-size: 13px;
+            color: #1E293B;
+            border: none;
+        """)
 
         profile_layout.addWidget(self.profile_title)
-        profile_layout.addWidget(self.profile_info)
+
+         #Mevcut profil bilgisi ile risk analizi yan yana yerleştirildi.
+        details_row = QHBoxLayout()
+        details_row.addWidget(self.profile_info)
+        details_row.addWidget(self.risk_info)
+        profile_layout.addLayout(details_row)
 
         self.close_profile_button = QPushButton("Close Profile")
         self.close_profile_button.clicked.connect(
@@ -276,9 +303,58 @@ class MainWindow(QMainWindow):
 
         self.profile_info.setText(profile_text)
 
+         #CustomerProfile nesnesi oluşturup Decorator ve Tahmin Servisini çalıştırma.
+        profile_obj = CustomerProfile(
+            user_id=customer["user_id"],
+            signup_date=date.fromisoformat(customer["signup_date"]),
+            country=customer["country"],
+            company_size=int(customer["company_size"]),
+            industry=customer["industry"],
+            plan_type=customer["plan_type"],
+            monthly_price=float(customer["monthly_price"]),
+            billing_period=customer["billing_period"],
+            seats_purchased=int(customer["seats_purchased"]),
+            discount_pct=float(customer["discount_pct"]),
+            payment_method=customer["payment_method"],
+            total_revenue=float(customer["total_revenue"]),
+            ltv_12m=float(customer["ltv_12m"]),
+            sessions_per_month=int(customer["sessions_per_month"]),
+            feature_usage_score=float(customer["feature_usage_score"]),
+            support_tickets=int(customer["support_tickets"]),
+            payment_failures=int(customer["payment_failures"]),
+            last_active_date=date.fromisoformat(customer["last_active_date"]),
+            churned=bool(customer["churned"]),
+            churn_date=date.fromisoformat(customer["churn_date"]) if customer["churn_date"] else None,
+            tenure_months=int(customer["tenure_months"]),
+            acquisition_channel=customer["acquisition_channel"],
+        )
+
+        prediction = self.prediction_service.predict_for_user(user_id, profile=profile_obj)
+        decorated_profile = RiskProfileDecorator(profile_obj, prediction)
+
+        labels_text = ", ".join(decorated_profile.risk_labels) if decorated_profile.risk_labels else "None"
+        codes_text = ", ".join(decorated_profile.reason_codes)
+        factors_text = "\n".join(
+            f"- {f['explanation']} (Contribution: {f['contribution']:+.2f})"
+            for f in decorated_profile.top_factors
+        )
+
+        self.risk_info.setText(
+            f"Risk Score: {decorated_profile.risk_score:.3f}\n"
+            f"Risk Level: {decorated_profile.risk_level}\n"
+            f"Risk Labels: {labels_text}\n"
+            f"Reason Codes: {codes_text}\n"
+            f"Top Risk Factors:\n{factors_text}"
+        )
+
     def closeEvent(self, event):
         self.db.disconnect()
         event.accept()
 
     def close_customer_profile(self):
         self.profile_frame.hide()
+
+        # Risk panosunu ayri pencerede acma
+    def open_risk_dashboard(self):
+        dashboard = RiskDashboard(self)
+        dashboard.exec()
