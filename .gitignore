@@ -4,3 +4,4 @@ __pycache__/
 *.db
 .idea/
 .vscode/
+run_app.bat

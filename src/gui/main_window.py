@@ -1,23 +1,130 @@
 from datetime import date
-from PySide6.QtWidgets import (
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QLabel,
-    QHBoxLayout,
-    QFrame
-)
-
-from ml.risk_dashboard import RiskDashboard
 
 from PySide6.QtCore import Qt
-from database.sqlite_database_manager import SQLiteDatabaseManager
-from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
-from models.customer_profile import CustomerProfile
-from services.risk_prediction_service import RiskPredictionService
+
+from database.sqlite_database_manager import SQLiteDatabaseManager
 from decorators.risk_profile_decorator import RiskProfileDecorator
+from ml.risk_dashboard import RiskDashboard
+from models.customer_profile import CustomerProfile
+from services.action_recommendation_service import ActionRecommendationService
+from services.notifications.risk_alert_publisher import RiskAlertPublisher
+from services.notifications.sqlite_notification_observer import SQLiteNotificationObserver
+from services.risk_prediction_service import RiskPredictionService
+
+
+class NotificationsDialog(QDialog):
+    """Okunmamış ve geçmiş risk bildirimlerini yönetmeye yarayan pencere."""
+
+    def __init__(self, observer: SQLiteNotificationObserver, parent=None):
+        super().__init__(parent)
+        self.observer = observer
+        self.setWindowTitle("Risk Notifications")
+        self.setMinimumSize(700, 420)
+
+        layout = QVBoxLayout(self)
+
+        # Üst filtre satırı
+        filter_row = QHBoxLayout()
+        self.only_unread_checkbox = QCheckBox("Only Unread")
+        self.only_unread_checkbox.stateChanged.connect(self.refresh_list)
+        filter_row.addWidget(self.only_unread_checkbox)
+        filter_row.addStretch()
+        layout.addLayout(filter_row)
+
+        # Bildirim listesi
+        self.list_widget = QListWidget()
+        layout.addWidget(self.list_widget)
+
+        # Alt işlem butonları
+        btn_row = QHBoxLayout()
+
+        self.mark_read_btn = QPushButton("Mark Selected as Read")
+        self.mark_read_btn.clicked.connect(self.mark_selected_as_read)
+
+        self.mark_all_read_btn = QPushButton("Mark All as Read")
+        self.mark_all_read_btn.clicked.connect(self.mark_all_as_read)
+
+        self.clear_read_btn = QPushButton("Clear Read")
+        self.clear_read_btn.clicked.connect(self.clear_read)
+
+        self.close_btn = QPushButton("Close")
+        self.close_btn.clicked.connect(self.accept)
+
+        btn_row.addWidget(self.mark_read_btn)
+        btn_row.addWidget(self.mark_all_read_btn)
+        btn_row.addWidget(self.clear_read_btn)
+        btn_row.addStretch()
+        btn_row.addWidget(self.close_btn)
+        layout.addLayout(btn_row)
+
+        self.refresh_list()
+
+    def _sync_parent_badge(self) -> None:
+        if self.parent() is not None and hasattr(self.parent(), "refresh_notification_badge"):
+            self.parent().refresh_notification_badge()
+
+    def refresh_list(self) -> None:
+        self.list_widget.clear()
+        only_unread = self.only_unread_checkbox.isChecked()
+        notifications = self.observer.get_notifications(only_unread=only_unread)
+
+        if not notifications:
+            msg = (
+                "No unread notifications."
+                if only_unread
+                else "No notifications recorded yet."
+            )
+            empty_item = QListWidgetItem(msg)
+            empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.list_widget.addItem(empty_item)
+            return
+
+        for n in notifications:
+            status_tag = "[UNREAD]" if int(n["is_read"]) == 0 else "[READ]"
+            text = (
+                f"{status_tag} [{n['target_team']}] {n['message']} "
+                f"({n['created_at']})"
+            )
+            item = QListWidgetItem(text)
+            item.setData(Qt.ItemDataRole.UserRole, int(n["id"]))
+            self.list_widget.addItem(item)
+
+    def mark_selected_as_read(self) -> None:
+        current_item = self.list_widget.currentItem()
+        if current_item is None:
+            return
+
+        notif_id = current_item.data(Qt.ItemDataRole.UserRole)
+        if notif_id is not None:
+            self.observer.mark_as_read(int(notif_id))
+            self.refresh_list()
+            self._sync_parent_badge()
+
+    def mark_all_as_read(self) -> None:
+        self.observer.mark_all_as_read()
+        self.refresh_list()
+        self._sync_parent_badge()
+
+    def clear_read(self) -> None:
+        self.observer.clear_read()
+        self.refresh_list()
+        self._sync_parent_badge()
 
 class MainWindow(QMainWindow):
 
@@ -29,14 +136,19 @@ class MainWindow(QMainWindow):
 
         self.db = SQLiteDatabaseManager()
         self.db.connect()
-        self.prediction_service = RiskPredictionService() #Tahmin servisi başlatıldı
+        self.prediction_service = RiskPredictionService()
+
+        # Aşama 1 & Aşama 2 servisleri
+        self.recommendation_service = ActionRecommendationService()
+        self.notification_observer = SQLiteNotificationObserver(self.db)
+        self.alert_publisher = RiskAlertPublisher(self.notification_observer)
 
         self.init_ui()
         self.load_statistics()
         self.load_customers()
+        self.refresh_notification_badge()
 
     def init_ui(self):
-        # Ana pencere
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
@@ -61,10 +173,20 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(title)
         main_layout.addWidget(subtitle)
 
-        #risk panosunu acan buton
+        # Ust aksiyon butonlari (Risk Dashboard + Bildirimler)
+        top_actions_layout = QHBoxLayout()
+
         self.risk_button = QPushButton("Risk Dashboard")
         self.risk_button.clicked.connect(self.open_risk_dashboard)
-        main_layout.addWidget(self.risk_button)
+
+        self.notifications_button = QPushButton("Notifications (0)")
+        self.notifications_button.clicked.connect(self.open_notifications_dialog)
+
+        top_actions_layout.addWidget(self.risk_button)
+        top_actions_layout.addWidget(self.notifications_button)
+        top_actions_layout.addStretch()
+
+        main_layout.addLayout(top_actions_layout)
 
         # Istatistik kartlari
         stats_layout = QHBoxLayout()
@@ -167,7 +289,7 @@ class MainWindow(QMainWindow):
             color: #475569;
             border: none;
         """)
-         #Risk analizi ve açıklama ayrıntısı etiketi oluşturuldu.
+
         self.risk_info = QLabel(
             "Select a customer to view risk analysis."
         )
@@ -178,12 +300,22 @@ class MainWindow(QMainWindow):
             border: none;
         """)
 
+        self.actions_info = QLabel(
+            "Recommended actions will appear here."
+        )
+        self.actions_info.setWordWrap(True)
+        self.actions_info.setStyleSheet("""
+            font-size: 13px;
+            color: #0F172A;
+            border: none;
+        """)
+
         profile_layout.addWidget(self.profile_title)
 
-         #Mevcut profil bilgisi ile risk analizi yan yana yerleştirildi.
         details_row = QHBoxLayout()
         details_row.addWidget(self.profile_info)
         details_row.addWidget(self.risk_info)
+        details_row.addWidget(self.actions_info)
         profile_layout.addLayout(details_row)
 
         self.close_profile_button = QPushButton("Close Profile")
@@ -267,6 +399,7 @@ class MainWindow(QMainWindow):
                     column_index,
                     item
                 )
+
     def show_customer_profile(self, row, column):
         self.profile_frame.show()
         user_id = self.customer_table.item(row, 0).text()
@@ -303,7 +436,6 @@ class MainWindow(QMainWindow):
 
         self.profile_info.setText(profile_text)
 
-         #CustomerProfile nesnesi oluşturup Decorator ve Tahmin Servisini çalıştırma.
         profile_obj = CustomerProfile(
             user_id=customer["user_id"],
             signup_date=date.fromisoformat(customer["signup_date"]),
@@ -347,6 +479,31 @@ class MainWindow(QMainWindow):
             f"Top Risk Factors:\n{factors_text}"
         )
 
+        # Aksiyon önerilerini üret ve arayüzde göster
+        actions = self.recommendation_service.get_recommendations(decorated_profile)
+        if actions:
+            actions_lines = [
+                f"- [{a.priority}] {a.title} ({a.target_team})\n  {a.description}"
+                for a in actions
+            ]
+            self.actions_info.setText("Recommended Actions:\n" + "\n".join(actions_lines))
+        else:
+            self.actions_info.setText("Recommended Actions:\nNo specific retention action required.")
+
+        # Yüksek risk durumunda tekrar kontrolü yaparak bildirim üret ve sayacı güncelle
+        created = self.alert_publisher.evaluate_and_notify(decorated_profile, actions)
+        if created:
+            self.refresh_notification_badge()
+
+    def refresh_notification_badge(self):
+        unread_count = self.notification_observer.get_unread_count()
+        self.notifications_button.setText(f"Notifications ({unread_count})")
+
+    def open_notifications_dialog(self):
+        dialog = NotificationsDialog(self.notification_observer, self)
+        dialog.exec()
+        self.refresh_notification_badge()
+
     def closeEvent(self, event):
         self.db.disconnect()
         event.accept()
@@ -354,7 +511,6 @@ class MainWindow(QMainWindow):
     def close_customer_profile(self):
         self.profile_frame.hide()
 
-        # Risk panosunu ayri pencerede acma
     def open_risk_dashboard(self):
         dashboard = RiskDashboard(self)
         dashboard.exec()

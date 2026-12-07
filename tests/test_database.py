@@ -1,25 +1,39 @@
+import os
 import sys
+import tempfile
+
 sys.path.append("src")
 
 from data_loader import load_customer_profiles
 from database.sqlite_database_manager import SQLiteDatabaseManager
 
 
-customers = load_customer_profiles("data/users.parquet")
+def run_test() -> None:
+    customers = load_customer_profiles("data/users.parquet")
 
-db = SQLiteDatabaseManager()
-db.connect()
-db.create_tables()
+    fd, temp_db_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
 
-inserted_count = db.insert_customers(customers)
+    db = SQLiteDatabaseManager(db_path=temp_db_path)
+    try:
+        db.connect()
+        db.create_tables()
 
-print("\n=== TOPLU VERI AKTARIMI ===")
-print("Aktarilan musteri sayisi:", inserted_count)
+        inserted_count = db.insert_customers(customers)
 
-result = db.connection.execute(
-    "SELECT COUNT(*) AS total FROM customer_profiles"
-).fetchone()
+        print("\n=== TOPLU VERI AKTARIMI ===")
+        print("Aktarilan musteri sayisi:", inserted_count)
 
-print("Veritabanindaki toplam musteri:", result["total"])
+        result = db.connection.execute(
+            "SELECT COUNT(*) AS total FROM customer_profiles"
+        ).fetchone()
 
-db.disconnect()
+        print("Veritabanindaki toplam musteri:", result["total"])
+    finally:
+        db.disconnect()
+        if os.path.exists(temp_db_path):
+            os.remove(temp_db_path)
+
+
+if __name__ == "__main__":
+    run_test()
